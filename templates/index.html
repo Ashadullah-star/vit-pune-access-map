@@ -164,12 +164,22 @@
     </section>
 
     <section>
-      <h2>Recent reports</h2>
+        <h2>Recent reports</h2>
+
+        <label for="category-filter">Filter by category</label>
+        <select id="category-filter">
+          <option value="All">All categories</option>
+          <option value="Ramp">Ramp</option>
+          <option value="Lift">Lift</option>
+          <option value="Accessible entrance">Accessible entrance</option>
+          <option value="Accessible restroom">Accessible restroom</option>
+          <option value="Blocked path">Blocked path</option>
+          <option value="Other">Other</option>
+        </select>
 
       {% if reports %}
         {% for report in reports %}
-          <article class="report">
-            <h3>{{ report["place"] }}</h3>
+        <article class="report" data-category="{{ report['category'] }}">            <h3>{{ report["place"] }}</h3>
             <p><strong>{{ report["category"] }}</strong></p>
             <p>{{ report["details"] }}</p>
             <p class="status">{{ report["status"] }}</p>
@@ -220,31 +230,70 @@
 
     // Load saved reports with coordinates and display them as map pins.
     fetch("/api/reports")
-      .then(function (response) {
-        return response.json();
-      })
-      .then(function (reports) {
-        reports.forEach(function (report) {
-          const marker = L.marker([
-            report.latitude,
-            report.longitude
-          ]).addTo(map);
+    const mapMarkers = [];
 
-          const popup = document.createElement("div");
-          const title = document.createElement("strong");
-          const description = document.createElement("p");
+fetch("/api/reports")
+  .then(function (response) {
+    return response.json();
+  })
+  .then(function (reports) {
+    reports.forEach(function (report) {
+      const marker = L.marker([
+        report.latitude,
+        report.longitude
+      ]);
 
-          title.textContent = report.place + " — " + report.category;
-          description.textContent = report.details;
+      const popup = document.createElement("div");
+      const title = document.createElement("strong");
+      const description = document.createElement("p");
 
-          popup.appendChild(title);
-          popup.appendChild(description);
-          marker.bindPopup(popup);
-        });
-      })
-      .catch(function (error) {
-        console.error("Could not load map reports:", error);
+      title.textContent = report.place + " — " + report.category;
+      description.textContent = report.details;
+
+      popup.appendChild(title);
+      popup.appendChild(description);
+      marker.bindPopup(popup);
+
+      mapMarkers.push({
+        category: report.category,
+        marker: marker
       });
-  </script>
+    });
+
+    applyCategoryFilter();
+  })
+  .catch(function (error) {
+    console.error("Could not load map reports:", error);
+  });
+
+function applyCategoryFilter() {
+  const selectedCategory =
+    document.getElementById("category-filter").value;
+
+  document.querySelectorAll(".report").forEach(function (card) {
+    const shouldShow =
+      selectedCategory === "All" ||
+      card.dataset.category === selectedCategory;
+
+    card.style.display = shouldShow ? "block" : "none";
+  });
+
+  mapMarkers.forEach(function (item) {
+    const shouldShow =
+      selectedCategory === "All" ||
+      item.category === selectedCategory;
+
+    if (shouldShow) {
+      item.marker.addTo(map);
+    } else {
+      map.removeLayer(item.marker);
+    }
+  });
+}
+
+document
+  .getElementById("category-filter")
+  .addEventListener("change", applyCategoryFilter);
+    </script>
 </body>
 </html>

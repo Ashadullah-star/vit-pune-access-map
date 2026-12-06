@@ -1,1 +1,2 @@
 Flask
+git remote set-url origin https://github.com/Ashadullah-star/vit-pune-access-map.git
