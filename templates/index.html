@@ -166,7 +166,12 @@
     <section>
         <h2>Recent reports</h2>
 
-        <label for="category-filter">Filter by category</label>
+        <label for="report-search">Search reports</label>
+<input
+  id="report-search"
+  type="search"
+  placeholder="Search by place or details"
+>
         <select id="category-filter">
           <option value="All">All categories</option>
           <option value="Ramp">Ramp</option>
@@ -193,107 +198,122 @@
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
   <script>
-    // Approximate center of VIT Pune's Bibwewadi campus.
+    // Center the map on VIT Pune.
     const map = L.map("map").setView([18.4642, 73.8678], 17);
-
+  
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
-
+  
     let selectedMarker = null;
-
+    const mapMarkers = [];
+  
     const latitudeInput = document.getElementById("latitude");
     const longitudeInput = document.getElementById("longitude");
     const selectedLocation = document.getElementById("selected-location");
-
+  
     map.on("click", function (event) {
       const latitude = event.latlng.lat;
       const longitude = event.latlng.lng;
-
+  
       latitudeInput.value = latitude;
       longitudeInput.value = longitude;
-
+  
       selectedLocation.textContent =
         `Selected location: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-
+  
       if (selectedMarker) {
         map.removeLayer(selectedMarker);
       }
-
+  
       selectedMarker = L.marker([latitude, longitude]).addTo(map);
       selectedMarker.bindPopup("Selected report location").openPopup();
     });
-
-    // Load saved reports with coordinates and display them as map pins.
+  
     fetch("/api/reports")
-    const mapMarkers = [];
-
-fetch("/api/reports")
-  .then(function (response) {
-    return response.json();
-  })
-  .then(function (reports) {
-    reports.forEach(function (report) {
-      const marker = L.marker([
-        report.latitude,
-        report.longitude
-      ]);
-
-      const popup = document.createElement("div");
-      const title = document.createElement("strong");
-      const description = document.createElement("p");
-
-      title.textContent = report.place + " — " + report.category;
-      description.textContent = report.details;
-
-      popup.appendChild(title);
-      popup.appendChild(description);
-      marker.bindPopup(popup);
-
-      mapMarkers.push({
-        category: report.category,
-        marker: marker
+      .then(function (response) {
+        return response.json();
+      })
+      .then(function (reports) {
+        reports.forEach(function (report) {
+          const marker = L.marker([
+            report.latitude,
+            report.longitude
+          ]);
+  
+          const popup = document.createElement("div");
+          const title = document.createElement("strong");
+          const description = document.createElement("p");
+  
+          title.textContent = report.place + " — " + report.category;
+          description.textContent = report.details;
+  
+          popup.appendChild(title);
+          popup.appendChild(description);
+          marker.bindPopup(popup);
+  
+          mapMarkers.push({
+            category: report.category,
+            place: report.place,
+            details: report.details,
+            marker: marker
+          });
+        });
+  
+        applyFilters();
+      })
+      .catch(function (error) {
+        console.error("Could not load map reports:", error);
       });
-    });
-
-    applyCategoryFilter();
-  })
-  .catch(function (error) {
-    console.error("Could not load map reports:", error);
-  });
-
-function applyCategoryFilter() {
-  const selectedCategory =
-    document.getElementById("category-filter").value;
-
-  document.querySelectorAll(".report").forEach(function (card) {
-    const shouldShow =
-      selectedCategory === "All" ||
-      card.dataset.category === selectedCategory;
-
-    card.style.display = shouldShow ? "block" : "none";
-  });
-
-  mapMarkers.forEach(function (item) {
-    const shouldShow =
-      selectedCategory === "All" ||
-      item.category === selectedCategory;
-
-    if (shouldShow) {
-      item.marker.addTo(map);
-    } else {
-      map.removeLayer(item.marker);
+  
+    function applyFilters() {
+      const selectedCategory =
+        document.getElementById("category-filter").value;
+  
+      const searchText =
+        document.getElementById("report-search").value.trim().toLowerCase();
+  
+      document.querySelectorAll(".report").forEach(function (card) {
+        const matchesCategory =
+          selectedCategory === "All" ||
+          card.dataset.category === selectedCategory;
+  
+        const matchesSearch =
+          card.textContent.toLowerCase().includes(searchText);
+  
+        card.style.display =
+          matchesCategory && matchesSearch ? "block" : "none";
+      });
+  
+      mapMarkers.forEach(function (item) {
+        const matchesCategory =
+          selectedCategory === "All" ||
+          item.category === selectedCategory;
+  
+        const reportText =
+          (item.place + " " + item.category + " " + item.details)
+            .toLowerCase();
+  
+        const matchesSearch = reportText.includes(searchText);
+  
+        if (matchesCategory && matchesSearch) {
+          item.marker.addTo(map);
+        } else {
+          map.removeLayer(item.marker);
+        }
+      });
     }
-  });
-}
-
-document
-  .getElementById("category-filter")
-  .addEventListener("change", applyCategoryFilter);
-    </script>
+  
+    document
+      .getElementById("category-filter")
+      .addEventListener("change", applyFilters);
+  
+    document
+      .getElementById("report-search")
+      .addEventListener("input", applyFilters);
+  </script>
 </body>
 </html>
