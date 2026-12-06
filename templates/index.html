@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VIT Pune Access Map</title>
+
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  >
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f7f6;
+      color: #20312d;
+      margin: 0;
+    }
+
+    header {
+      background: #116653;
+      color: white;
+      padding: 28px 8%;
+    }
+
+    main {
+      max-width: 900px;
+      margin: 32px auto;
+      padding: 0 20px;
+    }
+
+    section,
+    .report {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 3px 12px #0000000d;
+    }
+
+    #map {
+      height: 380px;
+      border-radius: 10px;
+      margin: 16px 0;
+    }
+
+    label {
+      display: block;
+      margin: 14px 0 6px;
+      font-weight: bold;
+    }
+
+    input,
+    select,
+    textarea,
+    button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 11px;
+      border: 1px solid #bdcbc6;
+      border-radius: 7px;
+      font: inherit;
+    }
+
+    textarea {
+      min-height: 90px;
+      resize: vertical;
+    }
+
+    button {
+      margin-top: 16px;
+      border: 0;
+      background: #116653;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #0b4d3e;
+    }
+
+    .status {
+      color: #9a6500;
+      font-weight: bold;
+    }
+
+    .message {
+      background: #e4f4ec;
+      padding: 12px;
+      border-radius: 7px;
+      margin-bottom: 16px;
+    }
+
+    .muted {
+      color: #61716b;
+      font-size: 14px;
+    }
+
+    #selected-location {
+      color: #116653;
+      font-weight: bold;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>VIT Pune Access Map</h1>
+    <p>Find and share accessibility information around campus.</p>
+  </header>
+
+  <main>
+    {% with messages = get_flashed_messages() %}
+      {% for message in messages %}
+        <div class="message">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <section>
+      <h2>Campus accessibility map</h2>
+      <p>Click the map to place a pin for your report.</p>
+      <div id="map"></div>
+      <p id="selected-location">No location selected yet.</p>
+    </section>
+
+    <section>
+      <h2>Report an accessibility issue or feature</h2>
+
+      <form method="POST" id="report-form">
+        <label for="place">Place on campus</label>
+        <input
+          id="place"
+          name="place"
+          placeholder="Example: Main Library"
+          required
+        >
+
+        <label for="category">What did you find?</label>
+        <select id="category" name="category" required>
+          <option value="">Choose one</option>
+          <option>Ramp</option>
+          <option>Lift</option>
+          <option>Accessible entrance</option>
+          <option>Accessible restroom</option>
+          <option>Blocked path</option>
+          <option>Other</option>
+        </select>
+
+        <label for="details">Details</label>
+        <textarea
+          id="details"
+          name="details"
+          placeholder="Describe what you found."
+          required
+        ></textarea>
+
+        <input type="hidden" id="latitude" name="latitude">
+        <input type="hidden" id="longitude" name="longitude">
+
+        <button type="submit">Submit report</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Recent reports</h2>
+
+      {% if reports %}
+        {% for report in reports %}
+          <article class="report">
+            <h3>{{ report["place"] }}</h3>
+            <p><strong>{{ report["category"] }}</strong></p>
+            <p>{{ report["details"] }}</p>
+            <p class="status">{{ report["status"] }}</p>
+            <p class="muted">Submitted: {{ report["created_at"] }}</p>
+          </article>
+        {% endfor %}
+      {% else %}
+        <p>No reports yet. Add the first one!</p>
+      {% endif %}
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    // Approximate center of VIT Pune's Bibwewadi campus.
+    const map = L.map("map").setView([18.4642, 73.8678], 17);
+
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    let selectedMarker = null;
+
+    const latitudeInput = document.getElementById("latitude");
+    const longitudeInput = document.getElementById("longitude");
+    const selectedLocation = document.getElementById("selected-location");
+
+    map.on("click", function (event) {
+      const latitude = event.latlng.lat;
+      const longitude = event.latlng.lng;
+
+      latitudeInput.value = latitude;
+      longitudeInput.value = longitude;
+
+      selectedLocation.textContent =
+        `Selected location: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+
+      if (selectedMarker) {
+        map.removeLayer(selectedMarker);
+      }
+
+      selectedMarker = L.marker([latitude, longitude]).addTo(map);
+      selectedMarker.bindPopup("Selected report location").openPopup();
+    });
+
+    // Load saved reports with coordinates and display them as map pins.
+    fetch("/api/reports")
+      .then(function (response) {
+        return response.json();
+      })
+      .then(function (reports) {
+        reports.forEach(function (report) {
+          const marker = L.marker([
+            report.latitude,
+            report.longitude
+          ]).addTo(map);
+
+          const popup = document.createElement("div");
+          const title = document.createElement("strong");
+          const description = document.createElement("p");
+
+          title.textContent = report.place + " — " + report.category;
+          description.textContent = report.details;
+
+          popup.appendChild(title);
+          popup.appendChild(description);
+          marker.bindPopup(popup);
+        });
+      })
+      .catch(function (error) {
+        console.error("Could not load map reports:", error);
+      });
+  </script>
+</body>
+</html>
